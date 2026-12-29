@@ -1,0 +1,36 @@
+{
+  "name": "vs-miau",
+  "displayName": "VS Miau",
+  "description": "A cozy pixel-art virtual cat living inside VS Code, inspired by vscode-pets.",
+  "version": "0.1.1",
+  "publisher": "VelhoBit",
+  "icon": "assets/icon.png",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onView:vs-miau.room",
+    "onCommand:vs-miau.openPanel"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "vs-miau.openPanel",
+        "title": "VS Miau: Open room in tab"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "type": "webview",
+          "id": "vs-miau.room",
+          "name": "VS Miau"
+        }
+      ]
+    }
+  }
+}

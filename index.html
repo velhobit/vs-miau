@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7efe3">
+  <meta name="description" content="Uma sala pixel art com um gato curioso e um relógio em tempo real.">
+  <meta property="og:title" content="Maiu Miau">
+  <meta property="og:description" content="Faça carinho no gato, jogue uma bolinha e acompanhe suas aventuras pela sala.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="./assets/Gemini_Generated_Image_f282ec72.webp">
+  <meta property="og:image:alt" content="Sala pixel art com poltrona azul junto à janela e uma caminha rosa">
+  <meta property="og:image:width" content="2688">
+  <meta property="og:image:height" content="1512">
+  <meta property="og:url" content="./index.html">
+  <meta property="og:locale" content="pt_BR">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+  <title>Maiu Miau</title>
+</head>
+<body>
+  <main class="room">
+    <header class="room-header">
+      <div>
+        <h1>Maiu Miau<span aria-hidden="true">.</span></h1>
+        <p>Uma tarde na sala</p>
+      </div>
+      <p class="status-badge" id="cat-status">Abrindo a sala…</p>
+    </header>
+    <figure class="scene-wrapper">
+      <div class="scene-stage">
+        <span class="ground-shadow" aria-hidden="true"></span>
+      <canvas class="pet-canvas" id="pet-canvas" width="720" height="405"
+        tabindex="0" aria-label="Sala interativa do Maiu" aria-describedby="scene-help">
+        Seu navegador precisa oferecer suporte ao canvas para mostrar a sala.
+      </canvas>
+      </div>
+      <figcaption id="scene-help">
+        <span><strong>Carinho</strong> Clique no gato ou pressione Enter.</span>
+        <span><strong>Bolinha</strong> Clique ou arraste na sala. No teclado, use Espaço.</span>
+      </figcaption>
+    </figure>
+    <details class="action-tests">
+      <summary>Testar ações</summary>
+      <form id="action-form">
+        <label for="next-action">Próxima ação</label>
+        <select id="next-action">
+          <option value="walk">Caminhar</option>
+          <option value="idle">Descansar</option>
+          <option value="groom">Tomar banho</option>
+          <option value="sleep">Dormir na caminha</option>
+          <option value="toSofa">Subir na poltrona</option>
+          <option value="climb">Subir na cortina</option>
+          <option value="pet">Receber carinho</option>
+          <option value="run">Perseguir a bolinha</option>
+        </select>
+        <button type="submit">Agendar</button>
+        <output id="pending-action" aria-live="polite"></output>
+      </form>
+    </details>
+  </main>
+</body>
+</html>
