@@ -40,12 +40,12 @@
       walk: [4, 8],
       idle: [3, 7],
       look: [1.8, 3.2],
-      sleep: [9, 18],
+      sleep: [20, 40],
       hunt: [1.2, 1.8],
       play: [2, 2.6],
       fade: 0.55,
     },
-    weights: { walk: 55, idle: 14, toSofa: 7, groom: 11, sleep: 8, climb: 3 },
+    weights: { walk: 55, idle: 14, toSofa: 7, groom: 11, sleep: 8, climb: 3, zoomies: 2 },
     key: { tolerance: 106, fringe: 54 },
     debug: false,
   };
@@ -122,6 +122,20 @@
       loop: false,
       anchorY: 526,
     }),
+    held: sprite("segurando", 4, 3, 576, 576, {
+      fps: 8,
+      sourceFacing: 1,
+      anchorY: 520,
+      frameAnchorsY: [
+        523, 517, 517, 519, 520, 521, 520, 520, 521, 521, 521, 521,
+      ],
+    }),
+    scared: sprite("susto", 4, 3, 576, 576, {
+      fps: 9,
+      loop: false,
+      sourceFacing: 1,
+      anchorY: 526,
+    }),
   };
   const CAT_STATES = Object.freeze(
     Object.fromEntries(
@@ -132,6 +146,8 @@
         "toBed",
         "toCurtain",
         "slide",
+        "fall",
+        "zoomies",
       ].map((name) => [name, name]),
     ),
   );
@@ -147,11 +163,15 @@
     jump: "Pulando",
     play: "Brincando",
     pet: "Recebendo carinho",
+    held: "Segurando",
+    fall: "Caindo",
+    scared: "Assustado!",
     toSofa: "Indo para o sofá",
     onSofa: "No sofá",
     toBed: "Indo para a caminha",
     toCurtain: "Indo para a cortina",
     slide: "Escorregando",
+    zoomies: "Correndo pela sala",
   };
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -413,35 +433,39 @@
     }
 
     const now = new Date();
-    const seconds = now.getSeconds() + now.getMilliseconds() / 1000;
+    const seconds = now.getSeconds();
     const minutes = now.getMinutes() + seconds / 60;
     const hours = (now.getHours() % 12) + minutes / 60;
     const handRadius = radius * scale;
-    drawHand(x, y, hours / 12, handRadius * 0.59, 2, "#362c2b");
-    drawHand(x, y, minutes / 60, handRadius * 0.89, 1, "#362c2b");
-    drawHand(x, y, seconds / 60, handRadius, 1, "#a54332");
-    ctx.fillStyle = "#362c2b";
-    ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+    // Ponteiros vetoriais nítidos sobre o mostrador pequeno; segundos em etapas.
+    drawHand(x, y, seconds / 60, handRadius * 0.96, 0.85, "#829cb0");
+    drawHand(x, y, hours / 12, handRadius * 0.58, 1.8, "#1f242c");
+    drawHand(x, y, minutes / 60, handRadius * 0.88, 1.25, "#1f242c");
+    ctx.save();
+    ctx.fillStyle = "#1f242c";
+    ctx.beginPath();
+    ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawHand(x, y, turn, length, thickness, color) {
     const angle = turn * Math.PI * 2 - Math.PI / 2;
-    const steps = Math.ceil(length * 2);
-    ctx.fillStyle = color;
-    for (let step = 0; step <= steps; step++) {
-      const distance = (length * step) / steps;
-      ctx.fillRect(
-        Math.round(x + Math.cos(angle) * distance) - Math.floor(thickness / 2),
-        Math.round(y + Math.sin(angle) * distance) - Math.floor(thickness / 2),
-        thickness,
-        thickness,
-      );
-    }
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = thickness;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Física da bolinha.
   let ball = null;
   let pointer = null;
+  let catDrag = null;
   const floor = () => SCENE_ANCHORS.floorY;
   const ballFloor = () => floor() - CONFIG.ballRadius;
   const ballIsLow = () => ball.y >= ballFloor() - CONFIG.lowBallHeight;
@@ -453,7 +477,12 @@
     facing: 1,
     age: 0,
     duration: 0,
+    holdAge: 0,
+    fallTarget: "floor",
   };
+  const isCatSleeping = () =>
+    cat.state === CAT_STATES.sleep ||
+    (cat.state === CAT_STATES.onSofa && cat.sofaPose === "sleep");
 
   function launchBall(point, velocity) {
     const speed = Math.hypot(velocity.x, velocity.y);
@@ -467,7 +496,15 @@
       held: false,
       fade: 0,
     };
-    if (cat.state !== CAT_STATES.pet) startChase();
+    if (
+      cat.state !== CAT_STATES.pet &&
+      cat.state !== CAT_STATES.held &&
+      cat.state !== CAT_STATES.fall &&
+      cat.state !== CAT_STATES.scared &&
+      !isCatSleeping()
+    ) {
+      startChase();
+    }
   }
 
   function updateBall(dt) {
@@ -497,6 +534,19 @@
       ball.vy = bounce > CONFIG.stopSpeed ? -bounce : 0;
       ball.vx *= Math.exp(-CONFIG.rollDrag * dt);
       if (Math.abs(ball.vx) < CONFIG.stopSpeed) ball.vx = 0;
+    }
+    if (isCatSleeping()) {
+      const dx = ball.x - cat.x;
+      const dy = ball.y - (cat.y - 16);
+      const rx = 34 + radius;
+      const ry = 26 + radius;
+      if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1) {
+        ball.vx =
+          Math.abs(ball.vx) < 40 ? (dx >= 0 ? 1 : -1) * 90 : ball.vx * -0.6;
+        ball.vy = -Math.max(140, Math.abs(ball.vy) * 0.65);
+        cat.facing = ball.x >= cat.x ? 1 : -1;
+        startleCat();
+      }
     }
   }
 
@@ -558,6 +608,13 @@
       case CAT_STATES.toSofa:
         enterState(choice);
         break;
+      case CAT_STATES.zoomies:
+        cat.zoomTargetX =
+          cat.x < CONFIG.width / 2
+            ? CONFIG.walkBounds.right
+            : CONFIG.walkBounds.left;
+        enterState(CAT_STATES.zoomies);
+        break;
       case CAT_STATES.groom:
         enterState(
           choice,
@@ -574,6 +631,13 @@
     return walkingFrames[
       Math.floor(age * getSprite("walk").fps) % walkingFrames.length
     ];
+  }
+  // 1..6 (índices 0..5) uma vez; depois ping-pong entre 7º (6) e último (11)
+  const heldLoopFrames = [6, 7, 8, 9, 10, 11, 10, 9, 8, 7];
+  function heldFrame(age) {
+    const tick = Math.floor(age * getSprite("held").fps);
+    if (tick < 6) return tick;
+    return heldLoopFrames[(tick - 6) % heldLoopFrames.length];
   }
 
   function moveToward(target, speed, dt) {
@@ -682,6 +746,34 @@
       case CAT_STATES.slide:
         cat.y = Math.min(floor(), cat.y + CONFIG.slideSpeed * dt);
         if (cat.y === floor()) startWalk();
+        break;
+      case CAT_STATES.zoomies:
+        if (moveToward(cat.zoomTargetX, CONFIG.runSpeed, dt)) {
+          startWalk();
+        }
+        break;
+      case CAT_STATES.held:
+        cat.holdAge += dt;
+        break;
+      case CAT_STATES.fall:
+        cat.holdAge += dt;
+        cat.vy += CONFIG.catGravity * dt;
+        cat.y += cat.vy * dt;
+        if (cat.fallTarget === "sofa" && cat.y >= SCENE_ANCHORS.sofaPosition.y) {
+          placeOnSofa();
+        } else if (cat.y >= floor()) {
+          cat.y = floor();
+          cat.vy = 0;
+          if (hasBall) startChase();
+          else startWalk();
+        }
+        break;
+      case CAT_STATES.scared:
+        settleCat(dt);
+        if (elapsed && cat.y >= floor()) {
+          if (hasBall) startChase();
+          else startWalk();
+        }
         break;
       case CAT_STATES.pet:
         settleCat(dt);
@@ -830,6 +922,57 @@
     enterState(CAT_STATES.pet, animationDuration(CAT_STATES.pet));
   }
 
+  function startleCat() {
+    cat.vx = 0;
+    cat.vy = cat.y < floor() ? -120 : 0;
+    const duration = sprites.scared ? animationDuration(CAT_STATES.scared) : 0.6;
+    enterState(CAT_STATES.scared, duration);
+  }
+
+  function placeOnSofa() {
+    const sofa = SCENE_ANCHORS.sofaPosition;
+    cat.x = sofa.x;
+    cat.y = sofa.y;
+    cat.vy = 0;
+    cat.fallTarget = "floor";
+    cat.sofaPose = Math.random() < 0.5 ? "sleep" : "idle";
+    enterState(
+      CAT_STATES.onSofa,
+      randomBetween(CONFIG.durations[cat.sofaPose]),
+    );
+  }
+
+  function isOverSofa(x, y) {
+    return (
+      x >= 205 &&
+      x <= 340 &&
+      y >= 210 &&
+      y <= SCENE_ANCHORS.sofaPosition.y + 30
+    );
+  }
+
+  function releaseHeldCat() {
+    cat.vx = 0;
+    cat.vy = 0;
+    const sofa = SCENE_ANCHORS.sofaPosition;
+    if (isOverSofa(cat.x, cat.y)) {
+      if (cat.y >= sofa.y - 12) {
+        placeOnSofa();
+      } else {
+        cat.fallTarget = "sofa";
+        enterState(CAT_STATES.fall);
+      }
+      return;
+    }
+    cat.fallTarget = "floor";
+    if (cat.y >= floor()) {
+      cat.y = floor();
+      startWalk();
+    } else {
+      enterState(CAT_STATES.fall);
+    }
+  }
+
   // Renderizador. A caixa e o teste de toque usam o mesmo recorte e pivô.
   function catPose() {
     const movingTo = ["toBed", "toCurtain", "toSofa"].includes(cat.state);
@@ -840,7 +983,13 @@
           ? "walk"
           : cat.state === CAT_STATES.slide
             ? "climb"
-            : cat.state;
+            : cat.state === CAT_STATES.fall
+              ? "held"
+              : cat.state === CAT_STATES.zoomies
+                ? "run"
+                : cat.state === CAT_STATES.scared && !sprites.scared
+                  ? "jump"
+                  : cat.state;
     const sprite = getSprite(name);
     if (!sprite) return null;
     const time =
@@ -865,13 +1014,15 @@
     }
     if (cat.state === "slide") tick = 0;
     const frame =
-      name === "walk" && sprites.walk
-        ? walkingFrame(time)
-        : clamp(
-            sprite.loop ? tick % sprite.totalFrames : tick,
-            0,
-            sprite.totalFrames - 1,
-          );
+      name === "held" && sprites.held
+        ? heldFrame(cat.holdAge)
+        : name === "walk" && sprites.walk
+          ? walkingFrame(time)
+          : clamp(
+              sprite.loop ? tick % sprite.totalFrames : tick,
+              0,
+              sprite.totalFrames - 1,
+            );
     const scale =
       (CONFIG.catCellSize * CONFIG.spriteScale) /
       (sprite.scaleReference ?? sprite.frameWidth);
@@ -962,6 +1113,7 @@
     if (
       background &&
       (cat.state === "onSofa" ||
+        (cat.state === "fall" && cat.fallTarget === "sofa") ||
         (cat.state === "jump" && ["sofa", "dismount"].includes(cat.jumpKind)))
     ) {
       ctx.save();
@@ -1075,10 +1227,24 @@
   }
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0 || pointer || !cat.state) return;
+    if (
+      !event.isPrimary ||
+      event.button !== 0 ||
+      pointer ||
+      catDrag ||
+      !cat.state
+    )
+      return;
     const point = pointerPoint(event);
     if (hitCat(point)) {
-      petCat();
+      canvas.setPointerCapture(event.pointerId);
+      catDrag = {
+        id: event.pointerId,
+        origin: point,
+        grabOffsetX: cat.x - point.x,
+        grabOffsetY: cat.y - point.y,
+        dragged: false,
+      };
       return;
     }
     canvas.setPointerCapture(event.pointerId);
@@ -1096,6 +1262,7 @@
       pendingAction ||
       event.pointerType !== "mouse" ||
       pointer ||
+      catDrag ||
       event.buttons
     )
       return;
@@ -1115,6 +1282,30 @@
   }
 
   canvas.addEventListener("pointermove", (event) => {
+    if (catDrag?.id === event.pointerId) {
+      const point = pointerPoint(event);
+      if (
+        !catDrag.dragged &&
+        Math.hypot(point.x - catDrag.origin.x, point.y - catDrag.origin.y) >=
+          CONFIG.dragThreshold
+      ) {
+        catDrag.dragged = true;
+        if (ball?.held) {
+          ball.held = false;
+          ball.fade = CONFIG.maxStep;
+        }
+        cat.vx = 0;
+        cat.vy = 0;
+        cat.holdAge = 0;
+        cat.fallTarget = "floor";
+        enterState(CAT_STATES.held);
+      }
+      if (catDrag.dragged) {
+        cat.x = clamp(point.x + catDrag.grabOffsetX, 34, CONFIG.width - 34);
+        cat.y = clamp(point.y + catDrag.grabOffsetY, 52, floor());
+      }
+      return;
+    }
     noticeMouse(event);
     if (pointer?.id !== event.pointerId) return;
     for (const sample of event.getCoalescedEvents?.() ?? [])
@@ -1123,6 +1314,13 @@
   });
 
   canvas.addEventListener("pointerup", (event) => {
+    if (catDrag?.id === event.pointerId) {
+      const wasDragged = catDrag.dragged;
+      catDrag = null;
+      if (wasDragged) releaseHeldCat();
+      else petCat();
+      return;
+    }
     if (pointer?.id !== event.pointerId) return;
     recordPointer(event);
     const point = pointer.samples.at(-1);
@@ -1143,6 +1341,11 @@
   });
 
   function cancelPointer(event) {
+    if (catDrag?.id === event.pointerId) {
+      const wasDragged = catDrag.dragged;
+      catDrag = null;
+      if (wasDragged) releaseHeldCat();
+    }
     if (pointer?.id === event.pointerId) pointer = null;
   }
 

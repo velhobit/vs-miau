@@ -2,7 +2,7 @@
   "name": "vs-miau",
   "displayName": "VS Miau",
   "description": "A cozy pixel-art virtual cat living inside VS Code, inspired by vscode-pets. Live demo: https://maui.velhobit.com.br",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "VelhoBit",
   "license": "MIT",
   "icon": "assets/icon.png",
