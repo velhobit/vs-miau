@@ -2,6 +2,10 @@
 
 A cozy pixel-art virtual cat living inside VS Code, inspired by **vs-pet / vscode-pets**.
 
+![VS Miau Demo](https://maui.velhobit.com.br/demo.webp)
+
+**[Try the live demo](https://maui.velhobit.com.br)**
+
 Maiu hangs out in a warm pixel-art room right inside your **Explorer** sidebar (or in an editor tab via **`VS Miau: Open room in tab`**), keeping you company while you code.
 
 ## Features
@@ -14,3 +18,7 @@ Maiu hangs out in a warm pixel-art room right inside your **Explorer** sidebar (
 ## Inspiration
 
 Inspired by the wonderful **vscode-pets** (`vs-pet`) extension, built with lightweight HTML, CSS, and vanilla JavaScript with zero frontend dependencies.
+
+## License
+
+MIT License
