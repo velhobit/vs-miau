@@ -41,11 +41,26 @@
       idle: [3, 7],
       look: [1.8, 3.2],
       sleep: [20, 40],
+      deepSleep: [55, 110],
+      window: [8, 16],
+      loaf: [6, 12],
       hunt: [1.2, 1.8],
       play: [2, 2.6],
       fade: 0.55,
     },
-    weights: { walk: 55, idle: 14, toSofa: 7, groom: 11, sleep: 8, climb: 3, zoomies: 2 },
+    weights: {
+      walk: 42,
+      idle: 10,
+      toSofa: 7,
+      groom: 8,
+      sleep: 8,
+      climb: 3,
+      zoomies: 2,
+      yawn: 5,
+      stretch: 5,
+      scratch: 5,
+      toWindow: 5,
+    },
     key: { tolerance: 106, fringe: 54 },
     debug: false,
   };
@@ -57,14 +72,144 @@
     curtainBounds: { x: 396, topY: 145, bottomY: 327 },
     clockPosition: { x: 269, y: 123, radius: 12, scale: 0.76 },
     clockWallPatch: { x: 248, y: 99, width: 44, height: 73, sampleX: 243 },
+    lightSwitch: { x: 594, y: 204, width: 12, height: 18, pad: 6 },
+    windowBounds: { left: 385, right: 565 },
+    windowSeat: { x: 452, y: 243, approachX: 452 },
   };
 
-  const BACKGROUND = "./assets/Gemini_Generated_Image_f282ec72.jpeg";
-  const CLOCK = "./assets/Gemini_Generated_Image_6c6ad1ba.png";
+  const BACKGROUND = "./assets/scenes/tarde.webp";
+  const CLOCK = "./assets/props/relogio-gato.webp";
+  const ROOM_SCENES = [
+    {
+      id: "madrugada",
+      label: "Madrugada",
+      start: 4 * 60 + 40,
+      src: "./assets/scenes/madrugada.webp",
+      catTone: {
+        filter: "brightness(0.76) contrast(0.87) saturate(0.76)",
+        tint: "rgba(78, 100, 152, 0.22)",
+      },
+    },
+    {
+      id: "manha",
+      label: "Manhã",
+      start: 6 * 60,
+      src: "./assets/scenes/manha.webp",
+      catTone: { filter: "none", tint: null },
+    },
+    {
+      id: "meio-dia",
+      label: "Meio-dia",
+      start: 11 * 60 + 30,
+      src: "./assets/scenes/meio-dia.webp",
+      catTone: { filter: "none", tint: null },
+    },
+    {
+      id: "tarde",
+      label: "Tarde",
+      start: 14 * 60 + 30,
+      src: "./assets/scenes/tarde.webp",
+      catTone: { filter: "none", tint: null },
+    },
+    {
+      id: "por-do-sol",
+      label: "Pôr do sol",
+      start: 17 * 60 + 20,
+      src: "./assets/scenes/por-do-sol.webp",
+      catTone: {
+        filter: "brightness(0.88) contrast(0.94) saturate(0.90)",
+        tint: "rgba(116, 86, 134, 0.14)",
+      },
+    },
+    {
+      id: "noite-luz-ligada",
+      label: "Noite (luz ligada)",
+      start: 18 * 60,
+      src: "./assets/scenes/noite-luz-ligada.webp",
+      catTone: { filter: "none", tint: null },
+    },
+    {
+      id: "noite",
+      label: "Noite (luz desligada)",
+      start: 23 * 60,
+      src: "./assets/scenes/noite.webp",
+      catTone: {
+        filter: "brightness(0.56) contrast(0.76) saturate(0.58)",
+        tint: "rgba(48, 72, 128, 0.38)",
+      },
+    },
+  ];
+  const SCENE_BY_ID = Object.fromEntries(ROOM_SCENES.map((s) => [s.id, s]));
+  const LIGHT_STORAGE_KEY = "vs-miau-manual-light";
+
+  function isNightMinutes(minutes) {
+    return minutes >= 18 * 60 || minutes < 4 * 60 + 40;
+  }
+
+  function nightKeyForDate(now = new Date()) {
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (minutes < 4 * 60 + 40) d.setDate(d.getDate() - 1);
+    return (
+      d.getFullYear() +
+      "-" +
+      String(d.getMonth() + 1).padStart(2, "0") +
+      "-" +
+      String(d.getDate()).padStart(2, "0")
+    );
+  }
+
+  function loadManualLight() {
+    try {
+      const raw = localStorage.getItem(LIGHT_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed.nightKey === "string" && typeof parsed.on === "boolean") {
+        return parsed;
+      }
+    } catch {}
+    return { nightKey: null, on: null };
+  }
+
+  function saveManualLight(state) {
+    try {
+      localStorage.setItem(LIGHT_STORAGE_KEY, JSON.stringify(state));
+    } catch {}
+  }
+
+  let forcedSceneId = null;
+  let manualLight = loadManualLight();
+
+  function sceneForTime(now = new Date()) {
+    if (forcedSceneId && SCENE_BY_ID[forcedSceneId]) {
+      return SCENE_BY_ID[forcedSceneId];
+    }
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    if (isNightMinutes(minutes)) {
+      const key = nightKeyForDate(now);
+      if (manualLight.nightKey === key && typeof manualLight.on === "boolean") {
+        return SCENE_BY_ID[manualLight.on ? "noite-luz-ligada" : "noite"];
+      }
+      return SCENE_BY_ID[
+        minutes >= 18 * 60 && minutes < 23 * 60 ? "noite-luz-ligada" : "noite"
+      ];
+    }
+    let chosen = ROOM_SCENES[0];
+    for (const scene of ROOM_SCENES) {
+      if (scene.start < 18 * 60 && minutes >= scene.start) chosen = scene;
+    }
+    return chosen;
+  }
+
+  function isNightActive(now = new Date()) {
+    if (forcedSceneId) {
+      return forcedSceneId === "noite" || forcedSceneId === "noite-luz-ligada";
+    }
+    return isNightMinutes(now.getHours() * 60 + now.getMinutes());
+  }
 
   function sprite(file, cols, rows, frameWidth, frameHeight, options = {}) {
     return {
-      src: `./assets/${file}.jpeg`,
+      src: `./assets/sprites/${file}.webp`,
       cols,
       rows,
       totalFrames: cols * rows,
@@ -80,18 +225,38 @@
   }
 
   const SPRITE_CONFIG = {
-    idle: sprite("standard", 4, 4, 512, 512, {
+    idle: sprite("parado", 4, 4, 512, 512, {
       fps: 3,
       sourceFacing: -1,
       anchorY: 489,
+      eyeMasks: [
+        [[142, 232, 34, 34], [254, 228, 38, 34]],
+        [[142, 232, 34, 34], [254, 228, 38, 34]],
+        [[142, 232, 34, 34], [254, 228, 38, 34]],
+        [[142, 232, 34, 34], [254, 228, 38, 34]],
+        [[142, 232, 34, 34], [250, 228, 38, 34]],
+        null,
+        null,
+        [[142, 232, 34, 34], [252, 228, 38, 34]],
+        [[142, 228, 34, 34], [254, 226, 38, 34]],
+        [[144, 218, 34, 34], [260, 218, 38, 34]],
+        [[144, 218, 34, 34], [260, 218, 38, 34]],
+        [[144, 216, 34, 34], [262, 218, 38, 34]],
+        [[140, 230, 34, 34], [250, 228, 38, 34]],
+        [[140, 230, 34, 34], [250, 228, 38, 34]],
+        [[140, 230, 34, 34], [250, 228, 38, 34]],
+        [[140, 230, 34, 34], [252, 228, 38, 34]],
+      ],
     }),
-    walk: sprite("caminhando-v3", 4, 3, 288, 288, {
+    walk: sprite("caminhando", 4, 3, 288, 288, {
       fps: 6,
       sourceFacing: -1,
+      scaleReference: 264,
       anchorY: 252,
       frameAnchorsY: [
         252, 252, 252, 253, 253, 252, 252, 252, 253, 253, 252, 253,
       ],
+      eyeMasks: Array(12).fill([[37, 128, 13, 15], [89, 129, 18, 16]]),
     }),
     look: sprite("olhando", 4, 3, 576, 576, { fps: 4, anchorY: 526 }),
     groom: sprite("banho", 4, 4, 512, 512, { fps: 5, anchorY: 462 }),
@@ -136,6 +301,53 @@
       sourceFacing: 1,
       anchorY: 526,
     }),
+    yawn: sprite("bocejando", 4, 4, 512, 512, {
+      fps: 6,
+      loop: false,
+      sourceFacing: -1,
+      anchorY: 485,
+    }),
+    window: sprite("janela", 4, 3, 576, 576, {
+      fps: 3,
+      sourceFacing: 1,
+      scaleReference: 640,
+      anchorY: 544,
+    }),
+    sleepAlt: sprite("dormindo-alt", 4, 3, 576, 576, {
+      fps: 3,
+      sourceFacing: 1,
+      anchorX: 288,
+      anchorY: 526,
+      sofaOffsetY: 8,
+      frameAnchorsY: [
+        483, 491, 491, 526, 526, 526, 526, 526, 526, 526, 526, 526,
+      ],
+    }),
+    stretch: sprite("espreguicando", 4, 3, 576, 576, {
+      fps: 6,
+      loop: false,
+      sourceFacing: 1,
+      anchorY: 524,
+    }),
+    scratch: sprite("arranhando", 4, 3, 576, 576, {
+      fps: 7,
+      loop: false,
+      sourceFacing: 1,
+      scaleReference: 480,
+      anchorY: 521,
+    }),
+    rub: sprite("esfregar", 4, 3, 576, 576, {
+      fps: 6,
+      loop: false,
+      sourceFacing: 1,
+      anchorY: 517,
+    }),
+    loaf: sprite("paozinho", 4, 3, 576, 576, {
+      fps: 5,
+      loop: true,
+      sourceFacing: 1,
+      anchorY: 518,
+    }),
   };
   const CAT_STATES = Object.freeze(
     Object.fromEntries(
@@ -148,6 +360,9 @@
         "slide",
         "fall",
         "zoomies",
+        "toWindow",
+        "onWindow",
+        "toScratch",
       ].map((name) => [name, name]),
     ),
   );
@@ -172,6 +387,16 @@
     toCurtain: "Indo para a cortina",
     slide: "Escorregando",
     zoomies: "Correndo pela sala",
+    yawn: "Bocejando",
+    stretch: "Espreguiçando",
+    window: "Olhando a janela",
+    toWindow: "Indo para a janela",
+    onWindow: "Na janela",
+    sleepAlt: "Dormindo de barriga pra cima",
+    scratch: "Arranhando",
+    toScratch: "Indo arranhar",
+    rub: "Se esfregando",
+    loaf: "Fazendo pãozinho",
   };
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -366,8 +591,80 @@
     resize: 0.205,
   };
   let background;
+  let activeScene = sceneForTime();
+  let activeSceneSrc = "";
+  const sceneCache = new Map();
   let clock;
   let clockPoses = [];
+
+  const sceneSelect = document.querySelector("#scene-select");
+  const toggleLightButton = document.querySelector("#toggle-light");
+  const sceneStatus = document.querySelector("#scene-status");
+
+  function updateSceneControls() {
+    const night = isNightActive();
+    if (toggleLightButton) {
+      toggleLightButton.disabled = !night;
+      toggleLightButton.textContent = night
+        ? activeScene.id === "noite-luz-ligada"
+          ? "Apagar luz"
+          : "Acender luz"
+        : "Luz (só à noite)";
+    }
+    if (sceneStatus) {
+      sceneStatus.textContent = forcedSceneId
+        ? "Teste: " + activeScene.label
+        : activeScene.label;
+    }
+  }
+
+  async function applyScene(scene) {
+    if (!scene) return;
+    activeScene = scene;
+    updateSceneControls();
+    if (scene.src === activeSceneSrc) return;
+    let image = sceneCache.get(scene.src);
+    if (!image) {
+      image = await loadAsset(scene.src);
+      sceneCache.set(scene.src, image);
+    }
+    background = image;
+    activeSceneSrc = scene.src;
+    if (stage) {
+      stage.style.backgroundImage =
+        "url(" + JSON.stringify(background.src) + ")";
+    }
+  }
+
+  async function syncScene() {
+    try {
+      await applyScene(sceneForTime());
+    } catch (error) {
+      console.warn(error);
+    }
+  }
+
+  function toggleNightLight() {
+    if (!isNightActive()) return false;
+    const nextOn = activeScene.id !== "noite-luz-ligada";
+    if (forcedSceneId) {
+      forcedSceneId = nextOn ? "noite-luz-ligada" : "noite";
+      if (sceneSelect) sceneSelect.value = forcedSceneId;
+    } else {
+      manualLight = { nightKey: nightKeyForDate(), on: nextOn };
+      saveManualLight(manualLight);
+    }
+    syncScene();
+    return true;
+  }
+
+  sceneSelect?.addEventListener("change", () => {
+    forcedSceneId = sceneSelect.value === "auto" ? null : sceneSelect.value;
+    syncScene();
+  });
+  toggleLightButton?.addEventListener("click", () => {
+    toggleNightLight();
+  });
 
   // A folha só tem caudas inclinadas. Centralizamos a pose intermediária
   // uma vez no carregamento e deslocamos as pupilas junto com a cauda.
@@ -416,20 +713,54 @@
     });
   }
 
+  const tintCanvas = document.createElement("canvas");
+  const tintCtx = tintCanvas.getContext("2d");
+
+  function prepareTintedSource(image, sx, sy, sw, sh, tint) {
+    if (!tint || !tintCtx) return { source: image, sx, sy };
+    if (tintCanvas.width !== sw || tintCanvas.height !== sh) {
+      tintCanvas.width = sw;
+      tintCanvas.height = sh;
+    }
+    tintCtx.clearRect(0, 0, sw, sh);
+    tintCtx.globalCompositeOperation = "source-over";
+    tintCtx.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+    tintCtx.globalCompositeOperation = "source-atop";
+    tintCtx.fillStyle = tint;
+    tintCtx.fillRect(0, 0, sw, sh);
+    tintCtx.globalCompositeOperation = "source-over";
+    return { source: tintCanvas, sx: 0, sy: 0 };
+  }
+
   function drawClock() {
     const { x, y, radius, scale } = SCENE_ANCHORS.clockPosition;
     const f = CLOCK_FRAME;
+    const tone =
+      activeScene?.id === "noite"
+        ? {
+            filter: "brightness(0.44) contrast(0.72) saturate(0.55)",
+            tint: "rgba(38, 56, 102, 0.50)",
+          }
+        : activeScene?.catTone;
     if (clockPoses.length) {
       const factor = f.resize * scale;
       const beat = Math.floor((performance.now() * f.fps) / 1000);
       const pose = clockPoses[f.sequence[beat % f.sequence.length]];
+      const tinted = prepareTintedSource(pose, 0, 0, f.width, f.height, tone?.tint);
+      ctx.save();
+      if (tone?.filter && tone.filter !== "none") ctx.filter = tone.filter;
       ctx.drawImage(
-        pose,
+        tinted.source,
+        tinted.sx,
+        tinted.sy,
+        f.width,
+        f.height,
         Math.round(x - f.dialX * factor),
         Math.round(y - f.dialY * factor),
         f.width * factor,
         f.height * factor,
       );
+      ctx.restore();
     }
 
     const now = new Date();
@@ -438,10 +769,11 @@
     const hours = (now.getHours() % 12) + minutes / 60;
     const handRadius = radius * scale;
     // Ponteiros vetoriais nítidos sobre o mostrador pequeno; segundos em etapas.
+    ctx.save();
+    if (tone?.filter && tone.filter !== "none") ctx.filter = tone.filter;
     drawHand(x, y, seconds / 60, handRadius * 0.96, 0.85, "#829cb0");
     drawHand(x, y, hours / 12, handRadius * 0.58, 1.8, "#1f242c");
     drawHand(x, y, minutes / 60, handRadius * 0.88, 1.25, "#1f242c");
-    ctx.save();
     ctx.fillStyle = "#1f242c";
     ctx.beginPath();
     ctx.arc(x, y, 1.2, 0, Math.PI * 2);
@@ -466,6 +798,9 @@
   let ball = null;
   let pointer = null;
   let catDrag = null;
+  const mouseIdle = { x: null, y: null, lastMoveTime: 0 };
+  let lastCanvasActivity = performance.now();
+  let lastRubTime = -10000;
   const floor = () => SCENE_ANCHORS.floorY;
   const ballFloor = () => floor() - CONFIG.ballRadius;
   const ballIsLow = () => ball.y >= ballFloor() - CONFIG.lowBallHeight;
@@ -482,7 +817,25 @@
   };
   const isCatSleeping = () =>
     cat.state === CAT_STATES.sleep ||
-    (cat.state === CAT_STATES.onSofa && cat.sofaPose === "sleep");
+    (cat.state === CAT_STATES.onSofa &&
+      (cat.sofaPose === "sleep" || cat.sofaPose === "sleepAlt"));
+  const isDeepSleep = () =>
+    activeScene?.id === "noite" ||
+    performance.now() - lastCanvasActivity >= 90000;
+  const isWindowTime = () =>
+    ["manha", "meio-dia", "tarde"].includes(activeScene?.id);
+  function sleepDuration() {
+    return randomBetween(
+      isDeepSleep() ? CONFIG.durations.deepSleep : CONFIG.durations.sleep,
+    );
+  }
+  function setupSleepFlip() {
+    cat.sleepAltActive = false;
+    cat.sleepAltTime = 0;
+    const deep = isDeepSleep();
+    cat.willFlipBelly = Math.random() < (deep ? 0.55 : 0.38);
+    cat.flipBellyAt = randomBetween(deep ? [8, 16] : [6, 12]);
+  }
 
   function launchBall(point, velocity) {
     const speed = Math.hypot(velocity.x, velocity.y);
@@ -615,6 +968,24 @@
             : CONFIG.walkBounds.left;
         enterState(CAT_STATES.zoomies);
         break;
+      case CAT_STATES.yawn:
+      case CAT_STATES.stretch:
+      case CAT_STATES.rub:
+        enterState(choice, animationDuration(choice));
+        break;
+      case CAT_STATES.toWindow:
+        if (isWindowTime()) enterState(CAT_STATES.toWindow);
+        else startWalk();
+        break;
+      case CAT_STATES.scratch: {
+        cat.scratchTarget = { x: 388, facing: -1 };
+        enterState(CAT_STATES.toScratch);
+        break;
+      }
+      case CAT_STATES.loaf:
+        cat.bedLoafNext = true;
+        enterState(CAT_STATES.toBed);
+        break;
       case CAT_STATES.groom:
         enterState(
           choice,
@@ -638,6 +1009,23 @@
     const tick = Math.floor(age * getSprite("held").fps);
     if (tick < 6) return tick;
     return heldLoopFrames[(tick - 6) % heldLoopFrames.length];
+  }
+  // 1..4 sobe, alterna 5..12 duas vezes, depois 4..1 desce
+  const scratchFrames = [
+    0, 1, 2, 3,
+    4, 5, 6, 7, 8, 9, 10, 11,
+    4, 5, 6, 7, 8, 9, 10, 11,
+    3, 2, 1, 0,
+  ];
+  function scratchFrame(age) {
+    const tick = Math.floor(age * getSprite("scratch").fps);
+    return scratchFrames[clamp(tick, 0, scratchFrames.length - 1)];
+  }
+  // 3 primeiros frames virando; depois repete barriga pra cima (3..11)
+  function sleepAltFrame(age) {
+    const tick = Math.floor(age * getSprite("sleepAlt").fps);
+    if (tick < 3) return tick;
+    return 3 + ((tick - 3) % 9);
   }
 
   function moveToward(target, speed, dt) {
@@ -680,9 +1068,67 @@
         const { left, right } = CONFIG.walkBounds;
         const target = cat.facing > 0 ? right : left;
         if (moveToward(target, CONFIG.walkSpeed, dt)) cat.facing *= -1;
+        // Esfregar no mouse se estiver parado na altura do gato no chão (>=70%)
+        const now = performance.now();
+        if (
+          mouseIdle.x !== null &&
+          now - mouseIdle.lastMoveTime >= 600 &&
+          now - lastRubTime >= 6000 &&
+          mouseIdle.y >= floor() - 80 &&
+          mouseIdle.y <= floor() + 10 &&
+          Math.abs(cat.x - mouseIdle.x) <= 20
+        ) {
+          lastRubTime = now;
+          if (Math.random() < 0.75) {
+            cat.facing = mouseIdle.x >= cat.x ? 1 : -1;
+            enterState(CAT_STATES.rub, animationDuration(CAT_STATES.rub));
+            break;
+          }
+        }
         if (elapsed) chooseState();
         break;
       }
+      case CAT_STATES.yawn:
+      case CAT_STATES.stretch:
+      case CAT_STATES.scratch:
+        if (elapsed) startWalk();
+        break;
+      case CAT_STATES.rub: {
+        const { left, right } = CONFIG.walkBounds;
+        const target = cat.facing > 0 ? right : left;
+        if (moveToward(target, CONFIG.walkSpeed * 0.35, dt)) cat.facing *= -1;
+        if (elapsed) startWalk();
+        break;
+      }
+      case CAT_STATES.toScratch:
+        if (moveToward(cat.scratchTarget.x, CONFIG.walkSpeed, dt)) {
+          cat.facing = cat.scratchTarget.facing;
+          enterState(
+            CAT_STATES.scratch,
+            scratchFrames.length / getSprite("scratch").fps,
+          );
+        }
+        break;
+      case CAT_STATES.toWindow: {
+        const seat = SCENE_ANCHORS.windowSeat;
+        if (moveToward(seat.approachX, CONFIG.walkSpeed, dt)) {
+          const ascent = Math.sqrt(
+            (2 * (floor() - seat.y)) / CONFIG.catGravity,
+          );
+          startJump(
+            "window",
+            (seat.x - cat.x) / ascent,
+            -CONFIG.catGravity * ascent,
+          );
+          cat.duration = ascent;
+        }
+        break;
+      }
+      case CAT_STATES.onWindow:
+        if (elapsed || !isWindowTime()) {
+          startJump("dismount", CONFIG.curtainJumpSpeed * (Math.random() < 0.5 ? 1 : -1), -CONFIG.walkSpeed);
+        }
+        break;
       case CAT_STATES.idle:
       case CAT_STATES.look:
         if (elapsed) chooseState();
@@ -706,17 +1152,42 @@
         break;
       }
       case CAT_STATES.onSofa:
+        if (cat.sofaPose === "sleep") {
+          if (cat.sleepAltActive) cat.sleepAltTime += dt;
+          else if (cat.willFlipBelly && cat.age >= cat.flipBellyAt) {
+            cat.sleepAltActive = true;
+            cat.sleepAltTime = 0;
+          }
+        }
         if (elapsed)
           startJump("dismount", CONFIG.curtainJumpSpeed, -CONFIG.walkSpeed);
         break;
       case CAT_STATES.toBed:
         if (moveToward(bedPosition.x, CONFIG.walkSpeed, dt)) {
           cat.y = bedPosition.y;
-          enterState(CAT_STATES.sleep, randomBetween(CONFIG.durations.sleep));
+          if (cat.bedLoafNext || Math.random() < 0.3) {
+            cat.bedLoafNext = false;
+            enterState(CAT_STATES.loaf, randomBetween(CONFIG.durations.loaf));
+          } else {
+            setupSleepFlip();
+            enterState(CAT_STATES.sleep, sleepDuration());
+          }
+        }
+        break;
+      case CAT_STATES.loaf:
+        if (elapsed) {
+          setupSleepFlip();
+          enterState(CAT_STATES.sleep, sleepDuration());
         }
         break;
       case CAT_STATES.sleep:
+        if (cat.sleepAltActive) cat.sleepAltTime += dt;
+        else if (cat.willFlipBelly && cat.age >= cat.flipBellyAt) {
+          cat.sleepAltActive = true;
+          cat.sleepAltTime = 0;
+        }
         if (elapsed) {
+          cat.sleepAltActive = false;
           cat.y = floor();
           cat.facing = 1;
           startWalk();
@@ -824,15 +1295,16 @@
           enterState(CAT_STATES.climb);
           break;
         }
-        if (cat.jumpKind === "sofa" && elapsed) {
-          cat.x = SCENE_ANCHORS.sofaPosition.x;
-          cat.y = SCENE_ANCHORS.sofaPosition.y;
+        if (cat.jumpKind === "window" && elapsed) {
+          const seat = SCENE_ANCHORS.windowSeat;
+          cat.x = seat.x;
+          cat.y = seat.y;
           cat.vy = 0;
-          cat.sofaPose = Math.random() < 0.5 ? "sleep" : "idle";
-          enterState(
-            CAT_STATES.onSofa,
-            randomBetween(CONFIG.durations[cat.sofaPose]),
-          );
+          enterState(CAT_STATES.onWindow, randomBetween(CONFIG.durations.window));
+          break;
+        }
+        if (cat.jumpKind === "sofa" && elapsed) {
+          placeOnSofa();
           break;
         }
         cat.x = clamp(
@@ -935,11 +1407,18 @@
     cat.y = sofa.y;
     cat.vy = 0;
     cat.fallTarget = "floor";
-    cat.sofaPose = Math.random() < 0.5 ? "sleep" : "idle";
-    enterState(
-      CAT_STATES.onSofa,
-      randomBetween(CONFIG.durations[cat.sofaPose]),
-    );
+    const roll = Math.random();
+    if (roll < 0.4) {
+      cat.sofaPose = "sleep";
+      setupSleepFlip();
+      enterState(CAT_STATES.onSofa, sleepDuration());
+    } else if (roll < 0.65) {
+      cat.sofaPose = "loaf";
+      enterState(CAT_STATES.onSofa, randomBetween(CONFIG.durations.loaf));
+    } else {
+      cat.sofaPose = "idle";
+      enterState(CAT_STATES.onSofa, randomBetween(CONFIG.durations.idle));
+    }
   }
 
   function isOverSofa(x, y) {
@@ -975,28 +1454,41 @@
 
   // Renderizador. A caixa e o teste de toque usam o mesmo recorte e pivô.
   function catPose() {
-    const movingTo = ["toBed", "toCurtain", "toSofa"].includes(cat.state);
-    const name =
-      cat.state === CAT_STATES.onSofa
+    const movingTo = [
+      "toBed",
+      "toCurtain",
+      "toSofa",
+      "toWindow",
+      "toScratch",
+    ].includes(cat.state);
+    const sleepingAlt =
+      cat.sleepAltActive &&
+      (cat.state === CAT_STATES.sleep ||
+        (cat.state === CAT_STATES.onSofa && cat.sofaPose === "sleep"));
+    const name = sleepingAlt
+      ? "sleepAlt"
+      : cat.state === CAT_STATES.onSofa
         ? cat.sofaPose
-        : movingTo
-          ? "walk"
-          : cat.state === CAT_STATES.slide
-            ? "climb"
-            : cat.state === CAT_STATES.fall
-              ? "held"
-              : cat.state === CAT_STATES.zoomies
-                ? "run"
-                : cat.state === CAT_STATES.scared && !sprites.scared
-                  ? "jump"
-                  : cat.state;
+        : cat.state === CAT_STATES.onWindow
+          ? "window"
+          : movingTo
+            ? "walk"
+            : cat.state === CAT_STATES.slide
+              ? "climb"
+              : cat.state === CAT_STATES.fall
+                ? "held"
+                : cat.state === CAT_STATES.zoomies
+                  ? "run"
+                  : cat.state === CAT_STATES.scared && !sprites.scared
+                    ? "jump"
+                    : cat.state;
     const sprite = getSprite(name);
     if (!sprite) return null;
     const time =
       name === "jump" && sprites.jump
         ? (cat.age / Math.max(cat.duration, CONFIG.maxStep)) *
           animationDuration(name) *
-          (["sofa", "grab"].includes(cat.jumpKind) ? 0.5 : 1)
+          (["sofa", "grab", "window"].includes(cat.jumpKind) ? 0.5 : 1)
         : cat.age;
     let tick =
       name === "look" && sprites.look
@@ -1016,22 +1508,31 @@
     const frame =
       name === "held" && sprites.held
         ? heldFrame(cat.holdAge)
-        : name === "walk" && sprites.walk
-          ? walkingFrame(time)
-          : clamp(
-              sprite.loop ? tick % sprite.totalFrames : tick,
-              0,
-              sprite.totalFrames - 1,
-            );
+        : name === "scratch" && sprites.scratch
+          ? scratchFrame(time)
+          : name === "sleepAlt" && sprites.sleepAlt
+            ? sleepAltFrame(cat.sleepAltTime)
+            : name === "walk" && sprites.walk
+              ? walkingFrame(time)
+              : clamp(
+                  sprite.loop ? tick % sprite.totalFrames : tick,
+                  0,
+                  sprite.totalFrames - 1,
+                );
     const scale =
       (CONFIG.catCellSize * CONFIG.spriteScale) /
       (sprite.scaleReference ?? sprite.frameWidth);
     const anchorY = sprite.frameAnchorsY?.[frame] ?? sprite.anchorY;
+    const offsetY =
+      sleepingAlt && cat.state === CAT_STATES.onSofa && frame >= 3
+        ? (sprite.sofaOffsetY ?? 0)
+        : 0;
     return {
       sprite,
       frame,
       scale,
       anchorY,
+      offsetY,
       flipX: cat.facing !== sprite.sourceFacing,
     };
   }
@@ -1045,18 +1546,22 @@
       ctx.fillRect(Math.round(cat.x) + 8, Math.round(cat.y) - 38, 8, 9);
       return;
     }
-    const { sprite, frame, scale, anchorY, flipX } = pose;
+    const { sprite, frame, scale, anchorY, offsetY = 0, flipX } = pose;
     const sx = Math.floor((frame % sprite.cols) * sprite.frameWidth);
     const sy = Math.floor(Math.floor(frame / sprite.cols) * sprite.frameHeight);
     const sw = Math.floor(sprite.frameWidth);
     const sh = Math.floor(sprite.frameHeight);
+    const tone = activeScene?.catTone;
+    const tinted = prepareTintedSource(sprite.image, sx, sy, sw, sh, tone?.tint);
+
     ctx.save();
-    ctx.translate(Math.round(cat.x), Math.round(cat.y));
+    if (tone?.filter && tone.filter !== "none") ctx.filter = tone.filter;
+    ctx.translate(Math.round(cat.x), Math.round(cat.y + offsetY));
     if (flipX) ctx.scale(-1, 1);
     ctx.drawImage(
-      sprite.image,
-      sx,
-      sy,
+      tinted.source,
+      tinted.sx,
+      tinted.sy,
       sw,
       sh,
       -sprite.anchorX * scale,
@@ -1065,6 +1570,99 @@
       sh * scale,
     );
     ctx.restore();
+    drawGlowingEyes(pose);
+  }
+
+  function drawGlowingEyes(pose) {
+    if (activeScene?.id !== "noite") return;
+    if (cat.state !== CAT_STATES.idle && cat.state !== CAT_STATES.walk) return;
+    const { left, right } = SCENE_ANCHORS.windowBounds;
+    if (cat.x < left || cat.x > right) return;
+    const eyes = pose.sprite.eyeMasks?.[pose.frame];
+    if (!eyes?.length) return;
+
+    const fadeEdge = 24;
+    const intensity = clamp(
+      Math.min(cat.x - left, right - cat.x) / fadeEdge,
+      0,
+      1,
+    );
+    const { sprite, scale, anchorY, flipX } = pose;
+
+    ctx.save();
+    ctx.filter = "none";
+    ctx.translate(Math.round(cat.x), Math.round(cat.y));
+    if (flipX) ctx.scale(-1, 1);
+    for (const [cx, cy, rx, ry] of eyes) {
+      const x = (cx - sprite.anchorX) * scale;
+      const y = (cy - anchorY) * scale;
+      const coreX = Math.max(1.8, rx * scale * 0.42);
+      const coreY = Math.max(2.0, ry * scale * 0.48);
+      const haloR = Math.max(coreX, coreY) * 2.9;
+
+      // Halo amarelo-esbranquiçado vivo (estável nos centros das elipses)
+      const halo = ctx.createRadialGradient(x, y, coreX * 0.2, x, y, haloR);
+      halo.addColorStop(0, `rgba(255, 253, 214, ${0.95 * intensity})`);
+      halo.addColorStop(0.35, `rgba(255, 244, 158, ${0.55 * intensity})`);
+      halo.addColorStop(1, "rgba(255, 238, 130, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(x, y, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Núcleo luminoso dentro da íris
+      ctx.fillStyle = `rgba(255, 254, 230, ${0.98 * intensity})`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, coreX, coreY, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawLightSwitch() {
+    const { x, y, width, height } = SCENE_ANCHORS.lightSwitch;
+    const isDark = activeScene?.id === "noite";
+    const isDim = activeScene?.id === "madrugada" || activeScene?.id === "por-do-sol";
+    const lightOn = activeScene?.id !== "noite";
+    const border = isDark ? "#232a3d" : isDim ? "#564a56" : "#8b6650";
+    const plate = isDark ? "#59637d" : isDim ? "#b6a9ad" : "#f6e7cf";
+    const shade = isDark ? "#434c63" : isDim ? "#9a8e94" : "#dec3a0";
+    const rockerTop = lightOn ? (isDark ? "#7c89a6" : "#fff7ea") : shade;
+    const rockerBot = lightOn ? shade : isDark ? "#2d354a" : "#7c6b66";
+
+    ctx.save();
+    // Moldura em pixel art
+    ctx.fillStyle = border;
+    ctx.fillRect(x, y, width, height);
+    ctx.fillStyle = plate;
+    ctx.fillRect(x + 1, y + 1, width - 2, height - 2);
+    // Parafusos discretos
+    ctx.fillStyle = border;
+    ctx.fillRect(x + 5, y + 2, 2, 1);
+    ctx.fillRect(x + 5, y + height - 3, 2, 1);
+    // Botão basculante (para cima = ligado, para baixo = desligado)
+    ctx.fillStyle = border;
+    ctx.fillRect(x + 3, y + 4, 6, 10);
+    ctx.fillStyle = rockerTop;
+    ctx.fillRect(x + 4, y + 5, 4, 4);
+    ctx.fillStyle = rockerBot;
+    ctx.fillRect(x + 4, y + 9, 4, 4);
+    // Pontinho fosforescente sutil quando está no escuro total para facilitar achar o interruptor
+    if (isDark) {
+      ctx.fillStyle = "#f2c179";
+      ctx.fillRect(x + 5, y + 6, 2, 2);
+    }
+    ctx.restore();
+  }
+
+  function hitLightSwitch(point) {
+    const { x, y, width, height, pad } = SCENE_ANCHORS.lightSwitch;
+    return (
+      point.x >= x - pad &&
+      point.x <= x + width + pad &&
+      point.y >= y - pad &&
+      point.y <= y + height + pad
+    );
   }
 
   function drawBall(point, opacity = 1) {
@@ -1109,6 +1707,7 @@
       }
     }
     drawClock();
+    drawLightSwitch();
     drawCat();
     if (
       background &&
@@ -1227,6 +1826,7 @@
   }
 
   canvas.addEventListener("pointerdown", (event) => {
+    lastCanvasActivity = performance.now();
     if (
       !event.isPrimary ||
       event.button !== 0 ||
@@ -1236,6 +1836,10 @@
     )
       return;
     const point = pointerPoint(event);
+    if (isNightActive() && hitLightSwitch(point)) {
+      toggleNightLight();
+      return;
+    }
     if (hitCat(point)) {
       canvas.setPointerCapture(event.pointerId);
       catDrag = {
@@ -1306,6 +1910,18 @@
       }
       return;
     }
+    if (event.pointerType === "mouse") {
+      const mp = pointerPoint(event);
+      lastCanvasActivity = performance.now();
+      mouseIdle.x = mp.x;
+      mouseIdle.y = mp.y;
+      mouseIdle.lastMoveTime = lastCanvasActivity;
+    }
+    if (!pointer && !catDrag) {
+      const hoverPoint = pointerPoint(event);
+      canvas.style.cursor =
+        isNightActive() && hitLightSwitch(hoverPoint) ? "pointer" : "";
+    }
     noticeMouse(event);
     if (pointer?.id !== event.pointerId) return;
     for (const sample of event.getCoalescedEvents?.() ?? [])
@@ -1353,6 +1969,7 @@
   canvas.addEventListener("lostpointercapture", cancelPointer);
 
   canvas.addEventListener("keydown", (event) => {
+    lastCanvasActivity = performance.now();
     if (!cat.state || event.repeat) return;
     if (event.key === "Enter") petCat();
     else if (event.code === "Space") {
@@ -1368,21 +1985,28 @@
   });
 
   async function start() {
+    const initialScene = sceneForTime();
+    activeScene = initialScene;
     const [backgroundResult, clockResult, ...spriteResults] =
       await Promise.allSettled([
-        loadAsset(BACKGROUND),
+        loadAsset(initialScene.src).catch(() => loadAsset(BACKGROUND)),
         loadAsset(CLOCK),
         ...Object.entries(SPRITE_CONFIG).map(loadSprite),
       ]);
     background = backgroundResult.value;
-    if (background)
+    if (background) {
+      activeSceneSrc = initialScene.src;
+      sceneCache.set(initialScene.src, background);
       stage.style.backgroundImage =
         "url(" + JSON.stringify(background.src) + ")";
+    }
+    updateSceneControls();
     clock = clockResult.value;
     if (clock) clockPoses = prepareClockPoses(clock);
     for (const result of [backgroundResult, clockResult, ...spriteResults]) {
       if (result.status === "rejected") console.warn(result.reason);
     }
+    setInterval(syncScene, 30000);
     startWalk();
     let previousTime = performance.now();
     let nextPaint = previousTime;

@@ -8,10 +8,10 @@
   <meta property="og:title" content="Maiu Miau">
   <meta property="og:description" content="Faça carinho no gato, jogue uma bolinha e acompanhe suas aventuras pela sala.">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="./assets/Gemini_Generated_Image_f282ec72.webp">
+  <meta property="og:image" content="./assets/scenes/tarde.webp">
   <meta property="og:image:alt" content="Sala pixel art com poltrona azul junto à janela e uma caminha rosa">
-  <meta property="og:image:width" content="2688">
-  <meta property="og:image:height" content="1512">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="810">
   <meta property="og:url" content="./index.html">
   <meta property="og:locale" content="pt_BR">
   <link rel="stylesheet" href="./style.css">
@@ -53,10 +53,31 @@
           <option value="climb">Subir na cortina</option>
           <option value="pet">Receber carinho</option>
           <option value="run">Perseguir a bolinha</option>
+          <option value="yawn">Bocejar</option>
+          <option value="stretch">Espreguiçar</option>
+          <option value="toWindow">Subir na janela</option>
+          <option value="scratch">Arranhar cortina/sofá</option>
+          <option value="rub">Esfregar</option>
+          <option value="loaf">Pãozinho (cama)</option>
         </select>
         <button type="submit">Agendar</button>
         <output id="pending-action" aria-live="polite"></output>
       </form>
+      <div class="scene-tests">
+        <label for="scene-select">Horário</label>
+        <select id="scene-select">
+          <option value="auto">Automático (real)</option>
+          <option value="madrugada">Madrugada (04:40)</option>
+          <option value="manha">Manhã (06:00)</option>
+          <option value="meio-dia">Meio-dia (11:30)</option>
+          <option value="tarde">Tarde (14:30)</option>
+          <option value="por-do-sol">Pôr do sol (17:20)</option>
+          <option value="noite-luz-ligada">Noite — luz ligada (18:00)</option>
+          <option value="noite">Noite — luz desligada (23:00)</option>
+        </select>
+        <button type="button" id="toggle-light">Alternar luz</button>
+        <output id="scene-status" aria-live="polite"></output>
+      </div>
     </details>
   </main>
 </body>

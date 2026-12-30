@@ -125,7 +125,8 @@ figcaption strong { margin-right: 5px; color: var(--ink); }
 
 .action-tests { margin-top: 14px; font-size: .85rem; color: var(--muted); }
 .action-tests summary, .action-tests button { cursor: pointer; }
-.action-tests form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.action-tests form, .action-tests .scene-tests { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.action-tests button:disabled { opacity: .45; cursor: not-allowed; }
 .action-tests select, .action-tests button {
   background: var(--surface); color: var(--ink); font: inherit;
   padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;

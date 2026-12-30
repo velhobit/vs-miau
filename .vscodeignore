@@ -4,5 +4,5 @@
 node_modules/**
 tools/**
 *.vsix
-assets/*.jpeg
+assets/**/*.jpeg
 index.html
